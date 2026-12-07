@@ -318,38 +318,256 @@ FocusScope {
     // Vim-style file keys: y copies at once (yy again), x cuts, p pastes,
     // dd trashes, D deletes for good, Y copies the path, r renames, a makes a
     // folder, o opens, m opens the menu, u and Ctrl+R undo and redo.
-    Shortcut { sequence: "Y"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { const twice = pane.pendingKey === "y"; pane.clearChord(); fileOps.copy(pane.selectedPaths()); pane.exitVisual(false); if (!twice) pane.startChord("y") } }
-    Shortcut { sequence: "Shift+Y"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { pane.clearChord(); const paths = pane.selectedPaths(); fileOps.yank(paths.length > 0 ? paths : [backend.path]); pane.exitVisual(false) } }
-    Shortcut { sequence: "X"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { pane.clearChord(); fileOps.cut(pane.selectedPaths()); pane.exitVisual(false) } }
-    Shortcut { sequence: "P"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { pane.clearChord(); fileOps.paste(backend.path); pane.exitVisual(false) } }
-    Shortcut { sequence: "D"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { if (pane.pendingKey === "d") { pane.clearChord(); pane.deleteSelected(); pane.exitVisual(false) } else { pane.startChord("d") } } }
-    Shortcut { sequence: "Shift+D"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { pane.clearChord(); pane.confirmDelete(pane.selectedPaths()); pane.exitVisual(false) } }
-    Shortcut { sequence: "R"; enabled: pane.fileKeys && pane.vimMotions && !pane.inTrash; onActivated: { pane.clearChord(); if (pane.current.path) pane.openRename(pane.current); pane.exitVisual(false) } }
-    Shortcut { sequence: "A"; enabled: pane.fileKeys && pane.vimMotions && !pane.inTrash; onActivated: { pane.clearChord(); pane.openNewFolder(backend.path); pane.exitVisual(false) } }
-    Shortcut { sequence: "O"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (pane.current.path) backend.open(pane.current.path); pane.exitVisual(false) } }
-    Shortcut { sequence: "M"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); pane.showKeyFileMenu(false) } }
-    Shortcut { sequence: "U"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); fileOps.undo(); pane.exitVisual(false) } }
-    Shortcut { sequence: "Ctrl+R"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); fileOps.redo(); pane.exitVisual(false) } }
-    Shortcut { sequence: "Shift+P"; enabled: pane.fileKeys && pane.vimMotions; onActivated: { pane.clearChord(); pane.togglePin(pane.current.isDir ? pane.current.path : backend.path) } }
+    Shortcut {
+        sequence: "Y"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            const twice = pane.pendingKey === "y"
+            pane.clearChord()
+            fileOps.copy(pane.selectedPaths())
+            pane.exitVisual(false)
+            if (!twice)
+                pane.startChord("y")
+        }
+    }
+    Shortcut {
+        sequence: "Shift+Y"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            const paths = pane.selectedPaths()
+            fileOps.yank(paths.length > 0 ? paths : [backend.path])
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "X"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            fileOps.cut(pane.selectedPaths())
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "P"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            fileOps.paste(backend.path)
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "D"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            if (pane.pendingKey === "d") {
+                pane.clearChord()
+                pane.deleteSelected()
+                pane.exitVisual(false)
+            } else {
+                pane.startChord("d")
+            }
+        }
+    }
+    Shortcut {
+        sequence: "Shift+D"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            pane.confirmDelete(pane.selectedPaths())
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "R"
+        enabled: pane.fileKeys && pane.vimMotions && !pane.inTrash
+        onActivated: {
+            pane.clearChord()
+            if (pane.current.path)
+                pane.openRename(pane.current)
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "A"
+        enabled: pane.fileKeys && pane.vimMotions && !pane.inTrash
+        onActivated: {
+            pane.clearChord()
+            pane.openNewFolder(backend.path)
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "O"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            if (pane.current.path)
+                backend.open(pane.current.path)
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "M"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            pane.showKeyFileMenu(false)
+        }
+    }
+    Shortcut {
+        sequence: "U"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            fileOps.undo()
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            fileOps.redo()
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "Shift+P"
+        enabled: pane.fileKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            pane.togglePin(pane.current.isDir ? pane.current.path : backend.path)
+        }
+    }
     // Vim motions: gg and G go to the first and last item, gh to home,
     // H and L back and forward, - to the parent folder, : types a path,
     // . shows the hidden files, Ctrl+D and Ctrl+U step half a screen, and
     // V selects visually.
-    Shortcut { sequence: "G"; enabled: pane.keys && pane.vimMotions; onActivated: { if (pane.pendingKey === "g") { pane.clearChord(); if (view.item && view.item.jumpFirst) view.item.jumpFirst() } else { pane.startChord("g") } } }
-    Shortcut { sequence: "Shift+G"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.jumpLast) view.item.jumpLast() } }
-    Shortcut { sequence: "H"; enabled: pane.keys && pane.vimMotions && pane.pendingKey === "g"; onActivated: { pane.clearChord(); backend.navigate(places.home) } }
-    Shortcut { sequence: "Shift+H"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.back(); pane.exitVisual(false) } }
-    Shortcut { sequence: "Shift+L"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.forward(); pane.exitVisual(false) } }
-    Shortcut { sequence: "-"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.goUp(); pane.exitVisual(false) } }
-    Shortcut { sequence: ":"; enabled: pane.paneKeys && pane.vimMotions; onActivated: { pane.clearChord(); pathBar.editPath() } }
-    Shortcut { sequence: "."; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.folder.showHidden = !backend.folder.showHidden } }
-    Shortcut { sequence: "Shift+R"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.folder.reload(); places.refresh(); plugins.refresh() } }
-    Shortcut { sequence: "V"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.toggleVisual) view.item.toggleVisual() } }
+    Shortcut {
+        sequence: "G"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            if (pane.pendingKey === "g") {
+                pane.clearChord()
+                if (view.item && view.item.jumpFirst)
+                    view.item.jumpFirst()
+            } else {
+                pane.startChord("g")
+            }
+        }
+    }
+    Shortcut {
+        sequence: "Shift+G"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            if (view.item && view.item.jumpLast)
+                view.item.jumpLast()
+        }
+    }
+    Shortcut {
+        sequence: "H"
+        enabled: pane.keys && pane.vimMotions && pane.pendingKey === "g"
+        onActivated: {
+            pane.clearChord()
+            backend.navigate(places.home)
+        }
+    }
+    Shortcut {
+        sequence: "Shift+H"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            backend.back()
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "Shift+L"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            backend.forward()
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: "-"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            backend.goUp()
+            pane.exitVisual(false)
+        }
+    }
+    Shortcut {
+        sequence: ":"
+        enabled: pane.paneKeys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            pathBar.editPath()
+        }
+    }
+    Shortcut {
+        sequence: "."
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            backend.folder.showHidden = !backend.folder.showHidden
+        }
+    }
+    Shortcut {
+        sequence: "Shift+R"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            backend.folder.reload()
+            places.refresh()
+            plugins.refresh()
+        }
+    }
+    Shortcut {
+        sequence: "V"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            if (view.item && view.item.toggleVisual)
+                view.item.toggleVisual()
+        }
+    }
     // i: start filtering this folder, as a bare letter does with the motions
     // off; the typing goes on in the path bar, and Escape ends it.
-    Shortcut { sequence: "I"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); pane.exitVisual(false); pathBar.startNarrow() } }
-    Shortcut { sequence: "Ctrl+D"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.halfPage) view.item.halfPage(1) } }
-    Shortcut { sequence: "Ctrl+U"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.halfPage) view.item.halfPage(-1) } }
+    Shortcut {
+        sequence: "I"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            pane.exitVisual(false)
+            pathBar.startNarrow()
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+D"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            if (view.item && view.item.halfPage)
+                view.item.halfPage(1)
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+U"
+        enabled: pane.keys && pane.vimMotions
+        onActivated: {
+            pane.clearChord()
+            if (view.item && view.item.halfPage)
+                view.item.halfPage(-1)
+        }
+    }
     Shortcut { sequences: ["F5", "Refresh"]; enabled: pane.viewKeys; onActivated: { backend.folder.reload(); places.refresh(); plugins.refresh() } }
     // A letter or a digit typed over the files narrows the folder to the
     // items whose names have what's typed (see PathBar.narrowBy). Whatever

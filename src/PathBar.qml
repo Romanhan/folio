@@ -347,7 +347,7 @@ Rectangle {
             FolioText {
                 id: visualLabel
                 anchors.centerIn: parent
-                text: "VISUAL"
+                text: qsTr("VISUAL")
                 color: theme.accent
                 size: 10
                 font.weight: Font.DemiBold
