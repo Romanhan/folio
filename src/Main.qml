@@ -233,7 +233,7 @@ ApplicationWindow {
             visible: active
             source: "HelpOverlay.qml"
             onLoaded: {
-                item.vimMotions = win.vimMotions
+                item.vimMotions = Qt.binding(() => win.vimMotions)
                 item.forceActiveFocus()
             }
         }
