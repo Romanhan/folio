@@ -1481,6 +1481,43 @@ private slots:
         QTRY_COMPARE(cursor(), 0);
     }
 
+    void vimFilterStartsWithI()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        write(dir.filePath("c.txt"), "c");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 3);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *pane = f.pane;
+        QVERIFY(window && pane);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_VERIFY(pane->property("keys").toBool());
+        FolderModel *folder = f.backend->folder();
+
+        // Shift+V turns the motions on; then a bare letter is not a filter:
+        // the folder stays whole.
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        typeText(window, QStringLiteral("b"));
+        QCoreApplication::processEvents();
+        QCOMPARE(folder->narrow(), QString());
+        QCOMPARE(folder->count(), 3);
+
+        // i starts the filter, and the typing goes on in the path bar.
+        QTest::keyClick(window, Qt::Key_I);
+        typeText(window, QStringLiteral("b"));
+        QTRY_COMPARE(folder->narrow(), QStringLiteral("b"));
+        QCOMPARE(folder->count(), 1);
+
+        // Escape ends it and the keyboard goes back to the files.
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(folder->narrow(), QString());
+        QTRY_COMPARE(folder->count(), 3);
+        QTRY_VERIFY(pane->property("keys").toBool());
+    }
+
     void cutItemsDrawDimmerInEveryView()
     {
         QTemporaryDir home;

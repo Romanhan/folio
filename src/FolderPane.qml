@@ -345,6 +345,9 @@ FocusScope {
     Shortcut { sequence: "."; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.folder.showHidden = !backend.folder.showHidden } }
     Shortcut { sequence: "Shift+R"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); backend.folder.reload(); places.refresh(); plugins.refresh() } }
     Shortcut { sequence: "V"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.toggleVisual) view.item.toggleVisual() } }
+    // i: start filtering this folder, as a bare letter does with the motions
+    // off; the typing goes on in the path bar, and Escape ends it.
+    Shortcut { sequence: "I"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); pane.exitVisual(false); pathBar.startNarrow() } }
     Shortcut { sequence: "Ctrl+D"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.halfPage) view.item.halfPage(1) } }
     Shortcut { sequence: "Ctrl+U"; enabled: pane.keys && pane.vimMotions; onActivated: { pane.clearChord(); if (view.item && view.item.halfPage) view.item.halfPage(-1) } }
     Shortcut { sequences: ["F5", "Refresh"]; enabled: pane.viewKeys; onActivated: { backend.folder.reload(); places.refresh(); plugins.refresh() } }
@@ -364,7 +367,10 @@ FocusScope {
             event.accepted = true
             return
         }
-        if (backend.folder.startsNarrowing(event.text)) {
+        // With the motions off a bare letter or digit still starts the
+        // filter; with them on the filter begins with i instead, so no other
+        // letter starts it by accident.
+        if (!pane.vimMotions && backend.folder.startsNarrowing(event.text)) {
             pathBar.narrowBy(event.text)
             event.accepted = true
         }

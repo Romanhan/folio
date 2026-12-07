@@ -114,6 +114,7 @@ Rectangle {
             [qsTr("Back / forward"), [["Shift", "H"], ["Shift", "L"]]],
             [qsTr("Go home"), [["g", "h"], ["Alt", "Home"]]],
             [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"], [":"]]],
+            [qsTr("Show only what matches, as you type"), [["i"]]],
             [qsTr("Search this folder and below"), [["/"]]],
             [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
         ]},
