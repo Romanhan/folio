@@ -1448,6 +1448,39 @@ private slots:
         QTRY_COMPARE(pane->property("current").toMap().value("path").toString(), dir.filePath("a.txt"));
     }
 
+    void vimHalfPageStepsTheSidebarCursor()
+    {
+        QTemporaryDir dir;
+        // Enough folders in home for the sidebar to hold more rows than half
+        // a screen, so the half-page lands partway down.
+        for (int i = 0; i < 60; ++i)
+            QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("place-%1").arg(i, 2, 10, QLatin1Char('0'))));
+        write(dir.filePath("a.txt"), "a");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 61);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *sidebar = f.sidebar;
+        QVERIFY(window && sidebar);
+
+        QMetaObject::invokeMethod(sidebar, "focusSidebar");
+        QTRY_VERIFY(sidebar->hasActiveFocus());
+        const auto cursor = [&] { return sidebar->property("cursor").toInt(); };
+        QTRY_COMPARE(cursor(), 0);
+
+        // With the motions off, Ctrl+D is not ours: the sidebar leaves it.
+        QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        QCOMPARE(cursor(), 0);
+
+        // With them on, Ctrl+D steps half a screen down and Ctrl+U back.
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+        QTRY_VERIFY(cursor() > 1);
+        QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier);
+        QTRY_COMPARE(cursor(), 0);
+    }
+
     void cutItemsDrawDimmerInEveryView()
     {
         QTemporaryDir home;
