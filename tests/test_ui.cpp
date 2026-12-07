@@ -5141,6 +5141,48 @@ private slots:
         QTRY_VERIFY(!chooserWindow);
     }
 
+    void chooserEscapeCancelsAChord()
+    {
+        QTemporaryDir home;
+        write(home.filePath("a.txt"), "x");
+        FolioWindowFixture f(home.path(), home.path(), QStringLiteral("list"), QSize(900, 640), 1);
+        QVERIFY(f.ready);
+        ChooserRequest request;
+        request.title = "Open the note";
+        request.folder = home.path();
+        auto *dialog = new ChooserDialog(request, ":1.1", [](uint, const QVariantMap &) {});
+        Backend *backend = f.windows->open(home.path(), {}, dialog);
+        QVERIFY(backend);
+        dialog->setParent(backend);
+        QPointer<QQuickWindow> chooserWindow;
+        for (QWindow *window : QGuiApplication::topLevelWindows())
+            if (window->title() == request.title)
+                chooserWindow = qobject_cast<QQuickWindow *>(window);
+        QVERIFY(chooserWindow);
+        chooserWindow->setProperty("settled", true);
+        chooserWindow->requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(chooserWindow));
+        auto *pane = chooserWindow->property("activePane").value<QObject *>();
+        QVERIFY(pane);
+        // With the motions on for the chooser, d starts a chord.
+        chooserWindow->setProperty("vimMotions", true);
+        QVERIFY(chooserWindow->property("vimMotions").toBool());
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(pane->property("vimMotions").toBool());
+        QMetaObject::invokeMethod(pane, "focusView");
+        QTRY_VERIFY(pane->property("fileKeys").toBool());
+        QTest::keyClick(chooserWindow, Qt::Key_D);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QStringLiteral("d"));
+        // Escape goes to the pane's Escape shortcut, which clears the
+        // chord; the chooser stays open.
+        QPointer<QQuickWindow> keep(chooserWindow);
+        QTest::keyClick(chooserWindow, Qt::Key_Escape);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QString());
+        QVERIFY(keep);
+        chooserWindow->close();
+        QTRY_VERIFY(!keep);
+    }
+
     void folioCheckBoxAndCheckedMenuItemsWorkConsistently()
     {
         QTemporaryDir home;

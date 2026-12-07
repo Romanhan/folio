@@ -582,6 +582,10 @@ FocusScope {
     Keys.onShortcutOverride: (event) => {
         if (!pane.vimMotions || !pane.keys || !pane.pendingKey.length)
             return
+        // Escape is left for the pane's Escape shortcut, which is enabled
+        // while a chord waits and clears it there.
+        if (event.key === Qt.Key_Escape)
+            return
         if (event.key === Qt.Key_Shift || event.key === Qt.Key_Control
                 || event.key === Qt.Key_Alt || event.key === Qt.Key_Meta
                 || event.key === Qt.Key_AltGr)
