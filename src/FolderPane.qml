@@ -575,6 +575,24 @@ FocusScope {
         }
     }
     Shortcut { sequences: ["F5", "Refresh"]; enabled: pane.viewKeys; onActivated: { backend.folder.reload(); places.refresh(); plugins.refresh() } }
+    // See keys before shortcuts and the view handle them. Only the second
+    // key of a chord keeps it waiting; even a motion at the edge of a list
+    // or an unbound key must interrupt d before it can become dd. Modifier
+    // keys alone aren't commands, so allow them to be pressed first.
+    Keys.onShortcutOverride: (event) => {
+        if (!pane.vimMotions || !pane.keys || !pane.pendingKey.length)
+            return
+        if (event.key === Qt.Key_Shift || event.key === Qt.Key_Control
+                || event.key === Qt.Key_Alt || event.key === Qt.Key_Meta
+                || event.key === Qt.Key_AltGr)
+            return
+        const plain = !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+        const completes = plain && ((pane.pendingKey === "d" && event.key === Qt.Key_D)
+            || (pane.pendingKey === "y" && event.key === Qt.Key_Y)
+            || (pane.pendingKey === "g" && (event.key === Qt.Key_G || event.key === Qt.Key_H)))
+        if (!completes)
+            pane.clearChord()
+    }
     // A letter or a digit typed over the files narrows the folder to the
     // items whose names have what's typed (see PathBar.narrowBy). Whatever
     // the view leaves (it takes the arrows and paging) comes up to here.

@@ -5,11 +5,14 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QQmlPropertyMap>
+#include <QSemaphore>
 #include <QSignalSpy>
 
 #include <algorithm>
 #include <cmath>
 #include <sys/stat.h>
+
+#include "chooser.h"
 
 class UiTests : public FolioTestBase {
     Q_OBJECT
@@ -1474,6 +1477,14 @@ private slots:
         QTRY_COMPARE(pane->property("pendingKey").toString(), QStringLiteral("d"));
         QCOMPARE(f.backend->folder()->count(), 2);
 
+        // An intervening key, even one the view consumes without moving,
+        // ends the chord: d, k, d starts a new d chord, not a delete.
+        QTest::keyClick(window, Qt::Key_K);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QString());
+        QTest::keyClick(window, Qt::Key_D);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QStringLiteral("d"));
+        QCOMPARE(f.backend->folder()->count(), 2);
+
         // It leaves visual mode too, as the Vim file keys do.
         QTest::keyClick(window, Qt::Key_V);
         QTRY_VERIFY(pane->property("visualMode").toBool());
@@ -1566,6 +1577,82 @@ private slots:
         QCOMPARE(folder->count(), 1);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(folder->narrow(), QString());
+    }
+
+    void vimFilterAfterUncachedSearchWaitsForFolder()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("sub"));
+        write(dir.filePath("match.txt"), "x");
+        write(dir.filePath("sub/match.txt"), "x");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 2);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *pane = f.pane;
+        FolderModel *folder = f.backend->folder();
+        QVERIFY(window && pane && folder);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_VERIFY(pane->property("keys").toBool());
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QTest::keyClick(window, Qt::Key_Slash);
+        typeText(window, QStringLiteral("match"));
+        QTRY_COMPARE(folder->query(), QStringLiteral("match"));
+        QTRY_VERIFY(!folder->loading());
+        QCOMPARE(folder->count(), 2);
+        QVERIFY(folder->indexOfPath(dir.filePath("sub/match.txt")) >= 0);
+
+        // A different cache key while searching has no folder listing yet.
+        folder->setShowHidden(true);
+        QTRY_VERIFY(!folder->loading());
+        QCOMPARE(folder->count(), 2);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(!pane->property("typing").toBool());
+        const auto actionPaths = [&] {
+            QVariant result;
+            if (!QMetaObject::invokeMethod(pane, "selectedPaths", Q_RETURN_ARG(QVariant, result)))
+                return QVariantList{QStringLiteral("invoke failed")};
+            if (result.metaType() == QMetaType::fromType<QJSValue>())
+                result = result.value<QJSValue>().toVariant();
+            return result.toList();
+        };
+        QTRY_VERIFY(!actionPaths().isEmpty());
+
+        auto &pool = FolderModel::listingPool();
+        QVERIFY(pool.waitForDone(3000));
+        const int threads = pool.maxThreadCount();
+        QSemaphore started, release;
+        bool released = false;
+        const auto unblock = qScopeGuard([&] {
+            if (!released)
+                release.release(threads);
+            pool.waitForDone(3000);
+        });
+        for (int i = 0; i < threads; ++i)
+            pool.start([&] { started.release(); release.acquire(); });
+        QVERIFY(started.tryAcquire(threads, 3000));
+
+        // i and immediate typing must not turn a recursive result into a
+        // selectable folder item while the folder is still loading.
+        QTest::keyClick(window, Qt::Key_I);
+        QCOMPARE(folder->query(), QString());
+        QCOMPARE(folder->count(), 0);
+        typeText(window, QStringLiteral("match"));
+        QCOMPARE(folder->narrow(), QStringLiteral("match"));
+        QCOMPARE(folder->count(), 0);
+        QTest::keyClick(window, Qt::Key_Down);
+        QVERIFY(pane->property("keys").toBool());
+        QVERIFY(actionPaths().isEmpty());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(folder->selectedPaths().isEmpty());
+
+        released = true;
+        release.release(threads);
+        QTRY_VERIFY(!folder->loading());
+        QCOMPARE(folder->count(), 1);
+        QCOMPARE(folder->get(0).value("path").toString(), dir.filePath("match.txt"));
+        // The view may select the first item once the listing arrives.
+        QVERIFY(!folder->selectedPaths().contains(dir.filePath("sub/match.txt")));
     }
 
     void cutItemsDrawDimmerInEveryView()
@@ -4755,6 +4842,136 @@ private slots:
         QTRY_VERIFY(f.rightPane->property("fileKeys").toBool());
     }
 
+    void helpOverlayWrapsVimAlternativesAtLargeTextSizes()
+    {
+        QTemporaryDir dir;
+        const auto configEnv = envGuard("XDG_CONFIG_HOME", dir.path());
+        QDir(dir.path()).mkpath("omarchy");
+        write(dir.filePath("omarchy/shell.toml"), "[font]\nbase-size = 24\n");
+        Theme theme(dir.filePath("theme"));
+        theme.followSystemFont();
+        QCOMPARE(theme.textScale(), 2.0);
+
+        QmlTestHost host(nullptr, false);
+        host.setContextProperty("theme", &theme);
+        QVERIFY2(host.loadData(R"qml(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 480; height: 480; visible: true
+                property bool rtl: false
+                LayoutMirroring.enabled: rtl
+                LayoutMirroring.childrenInherit: true
+                HelpOverlay { objectName: "overlay"; anchors.fill: parent; vimMotions: true }
+            }
+        )qml", QUrl("qrc:/FolioUI/")), qPrintable(host.lastError));
+        auto *overlay = host.window->findChild<QQuickItem *>("overlay");
+        QVERIFY(overlay);
+
+        const auto items = [](QQuickItem *root) {
+            QList<QQuickItem *> result, pending{root};
+            while (!pending.isEmpty()) {
+                auto *item = pending.takeLast();
+                result << item;
+                pending.append(item->childItems());
+            }
+            return result;
+        };
+        for (int pass = 0; pass < 4; ++pass) {
+            if (pass == 2) {
+                const QString tmp = dir.filePath("shell.tmp");
+                write(tmp, "[font]\nbase-size = 12\n");
+                QCOMPARE(::rename(QFile::encodeName(tmp).constData(), QFile::encodeName(dir.filePath("omarchy/shell.toml")).constData()), 0);
+                QTRY_COMPARE_WITH_TIMEOUT(theme.textScale(), 1.0, 2000);
+            }
+            QVERIFY(host.window->setProperty("rtl", pass % 2 == 1));
+            for (int width : {480, 720, 1280}) {
+                host.window->resize(width, 480);
+                QTest::qWait(50); // Let both the layouts and Flow settle after resizing.
+                QQuickItem *flick = nullptr;
+                QList<QQuickItem *> flows;
+                for (auto *item : items(overlay)) {
+                    if (item->inherits("QQuickFlickable"))
+                        flick = item;
+                    if (item->objectName() == "shortcutWays")
+                        flows << item;
+                }
+                QVERIFY(flick);
+                QVERIFY(flows.size() >= 40);
+                QVERIFY(flick->property("contentHeight").toReal() > flick->height());
+                bool wrapped = false;
+                for (auto *flow : flows) {
+                    QQuickItem *row = flow->parentItem();
+                    QVERIFY(row);
+                    QQuickItem *desc = nullptr;
+                    for (auto *child : row->childItems())
+                        if (child->objectName() == "shortcutDescription")
+                            desc = child;
+                    QVERIFY(desc);
+                    QVERIFY2(!desc->property("truncated").toBool(), qPrintable(desc->property("text").toString()));
+                    QVERIFY(desc->property("contentWidth").toReal() <= desc->width() + 0.5);
+                    QVERIFY(desc->property("contentHeight").toReal() <= desc->height() + 0.5);
+                    const QPointF rowAt = row->mapToItem(flick, QPointF(0, 0));
+                    QVERIFY2(rowAt.x() >= -0.5 && rowAt.x() + row->width() <= flick->width() + 0.5,
+                             qPrintable(QString("%1: row outside viewport at %2, width %3 / %4")
+                                            .arg(desc->property("text").toString()).arg(rowAt.x()).arg(row->width()).arg(flick->width())));
+                    const QPointF flowAt = flow->mapToItem(row, QPointF(0, 0));
+                    QVERIFY2(flowAt.x() >= -0.5 && flowAt.x() + flow->width() <= row->width() + 0.5,
+                             qPrintable(QString("%1: keys outside row at %2, width %3 / %4")
+                                            .arg(desc->property("text").toString()).arg(flowAt.x()).arg(flow->width()).arg(row->width())));
+                    QVERIFY(flowAt.y() >= -0.5 && flowAt.y() + flow->height() <= row->height() + 0.5);
+                    const QRectF descriptionRect(desc->mapToItem(row, QPointF(0, 0)), QSizeF(desc->width(), desc->height()));
+                    const QRectF keysRect(flowAt, QSizeF(flow->width(), flow->height()));
+                    QVERIFY2(!descriptionRect.intersects(keysRect), qPrintable(desc->property("text").toString()));
+                    qreal firstY = -1;
+                    int ways = 0;
+                    int keys = 0;
+                    for (auto *way : flow->childItems()) {
+                        if (way->objectName() != "shortcutWay")
+                            continue;
+                        ++ways;
+                        QVERIFY2(way->x() >= -0.5 && way->x() + way->width() <= flow->width() + 0.5,
+                                 qPrintable(QString("%1: way outside keys at %2, width %3 / %4")
+                                                .arg(desc->property("text").toString()).arg(way->x()).arg(way->width()).arg(flow->width())));
+                        QVERIFY(way->y() >= -0.5 && way->y() + way->height() <= flow->height() + 0.5);
+                        for (auto *key : way->childItems()) {
+                            if (key->objectName() != "shortcutKey")
+                                continue;
+                            ++keys;
+                            QVERIFY(key->x() >= -0.5 && key->x() + key->width() <= way->width() + 0.5);
+                            for (auto *label : key->childItems()) {
+                                if (!label->isVisible() || !label->property("text").isValid())
+                                    continue;
+                                QVERIFY(label->width() >= label->implicitWidth() - 0.5);
+                                QVERIFY(!label->property("truncated").toBool());
+                            }
+                        }
+                        if (firstY < 0)
+                            firstY = way->y();
+                        else if (qAbs(way->y() - firstY) > 1)
+                            wrapped = true;
+                    }
+                    QVERIFY(ways > 0);
+                    QVERIFY(keys >= ways);
+                    if (desc->property("text").toString() == QStringLiteral("Copy, cut, paste"))
+                        QCOMPARE(ways, 6);
+                    if (desc->property("text").toString() == QStringLiteral("Move the selection"))
+                        QCOMPARE(ways, 5);
+                }
+                if (width == 480 && pass < 2) {
+                    QVERIFY2(wrapped, "A long Vim shortcut must wrap its alternatives at 480px and 2x");
+                    QMetaObject::invokeMethod(overlay, "forceActiveFocus");
+                    QTest::keyClick(host.window, Qt::Key_End);
+                    QTRY_VERIFY(qAbs(flick->property("contentY").toReal()
+                                     - (flick->property("contentHeight").toReal() - flick->height())) < 1);
+                    QTest::keyClick(host.window, Qt::Key_Home);
+                    QTRY_COMPARE(flick->property("contentY").toReal(), 0.0);
+                }
+            }
+        }
+        QVERIFY2(host.warnings.isEmpty(), qPrintable(host.warnings.join('\n')));
+    }
+
     void helpOverlayListsHomeEndAndAltD()
     {
         QTemporaryDir dir;
@@ -4856,6 +5073,72 @@ private slots:
         QVERIFY(hasWay(findWays(groups, "Files", "Clear what waits behind it"), {"Shift", "Escape"}));
         QVERIFY(hasWay(findWays(groups, "Selecting", "Visual select"), {"v"}));
         QVERIFY(hasWay(findWays(groups, "Window", "Toggle Vim motions"), {"Shift", "V"}));
+    }
+
+    void helpOverlayOnlyOffersVimToggleInNormalWindows()
+    {
+        QTemporaryDir home;
+        FolioWindowFixture f(home.path(), home.path(), QStringLiteral("columns"), QSize(900, 640), 0);
+        QVERIFY(f.ready);
+        const auto help = [](QQuickWindow *window) {
+            return findVisibleItem(window->contentItem(), [](QQuickItem *item) {
+                return item->metaObject()->indexOfProperty("canToggleVimMotions") >= 0;
+            });
+        };
+        const auto toggleWays = [](QQuickItem *overlay) {
+            for (const QVariant &entry : overlay->property("groups").toList()) {
+                const QVariantMap group = entry.toMap();
+                if (group.value("title").toString() != QStringLiteral("Window"))
+                    continue;
+                for (const QVariant &rowVar : group.value("shortcuts").toList()) {
+                    const QVariantList row = rowVar.toList();
+                    if (row.value(0).toString() == QStringLiteral("Toggle Vim motions"))
+                        return row.value(1).toList();
+                }
+            }
+            return QVariantList();
+        };
+
+        f.window->setProperty("vimMotions", false);
+        QMetaObject::invokeMethod(f.pane, "focusView");
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(f.window->property("vimMotions").toBool());
+        f.window->setProperty("helpVisible", true);
+        QQuickItem *overlay = nullptr;
+        QTRY_VERIFY((overlay = help(f.window)) != nullptr);
+        QCOMPARE(toggleWays(overlay), (QVariantList{QVariantList{"Shift", "V"}}));
+        f.window->setProperty("helpVisible", false);
+
+        ChooserRequest request;
+        request.title = "Help in the chooser";
+        request.folder = home.path();
+        auto *dialog = new ChooserDialog(request, ":1.1", [](uint, const QVariantMap &) {});
+        Backend *backend = f.windows->open(home.path(), {}, dialog);
+        QVERIFY(backend);
+        dialog->setParent(backend);
+        QPointer<QQuickWindow> chooserWindow;
+        for (QWindow *window : QGuiApplication::topLevelWindows())
+            if (window->title() == request.title)
+                chooserWindow = qobject_cast<QQuickWindow *>(window);
+        QVERIFY(chooserWindow);
+        chooserWindow->setProperty("settled", true);
+        chooserWindow->requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(chooserWindow));
+        auto *pane = chooserWindow->property("activePane").value<QQuickItem *>();
+        QVERIFY(pane);
+        QMetaObject::invokeMethod(pane, "focusView");
+        for (bool enabled : {false, true}) {
+            chooserWindow->setProperty("vimMotions", enabled);
+            QTest::keyClick(chooserWindow, Qt::Key_V, Qt::ShiftModifier);
+            QCOMPARE(chooserWindow->property("vimMotions").toBool(), enabled);
+            chooserWindow->setProperty("helpVisible", true);
+            QTRY_VERIFY((overlay = help(chooserWindow)) != nullptr);
+            QCOMPARE(overlay->property("vimMotions").toBool(), enabled);
+            QVERIFY(toggleWays(overlay).isEmpty());
+            chooserWindow->setProperty("helpVisible", false);
+        }
+        chooserWindow->close();
+        QTRY_VERIFY(!chooserWindow);
     }
 
     void folioCheckBoxAndCheckedMenuItemsWorkConsistently()

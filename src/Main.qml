@@ -234,6 +234,7 @@ ApplicationWindow {
             source: "HelpOverlay.qml"
             onLoaded: {
                 item.vimMotions = Qt.binding(() => win.vimMotions)
+                item.canToggleVimMotions = !chooser
                 item.forceActiveFocus()
             }
         }

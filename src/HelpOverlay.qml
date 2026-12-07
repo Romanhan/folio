@@ -43,6 +43,8 @@ Rectangle {
     // gain the Vim ones beside them, each where the motions already are, as
     // the fork does it -- no group of their own, so the help says both ways.
     property bool vimMotions: false
+    // A chooser follows the saved setting, but cannot change it itself.
+    property bool canToggleVimMotions: true
     readonly property bool mirrored: LayoutMirroring.enabled
     // The window's shortcut groups. With the Vim motions on, each keeps its
     // built-in keys and gains the Vim ones beside them, so the help says both
@@ -103,7 +105,7 @@ Rectangle {
             [qsTr("Split into two panes"), [["Ctrl", "Alt", "N"]]],
             [qsTr("Close the right pane"), [["Ctrl", "W"]]],
             [qsTr("Unpin from the sidebar"), [["Delete"]]],
-            [qsTr("Toggle Vim motions"), [["Shift", "V"]]],
+            ...(canToggleVimMotions ? [[qsTr("Toggle Vim motions"), [["Shift", "V"]]]] : []),
             [qsTr("Show these shortcuts"), [["?"]]]
         ]}
     ]
@@ -111,9 +113,9 @@ Rectangle {
     // As many columns as fit cleanly at the current text scale, capped at the
     // number of groups, and balanced so the tallest column is about as short as
     // it can be. Each column takes its natural width when there is room, and
-    // narrows to fit a small window (the preview's can be 480 wide), eliding
-    // descriptions first; anything taller than the card scrolls with a visible
-    // scroll bar.
+    // narrows to fit a small window (the preview's can be 480 wide). In a
+    // narrow column descriptions sit above the keys, and alternatives wrap;
+    // anything taller than the card scrolls with a visible scroll bar.
     readonly property int cardMargin: 24
     readonly property int cardPadding: 24
     readonly property int columnGap: Math.round(40 * theme.textScale)
@@ -148,7 +150,9 @@ Rectangle {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.min(parent.width - overlay.cardMargin * 2, Math.ceil(content.implicitWidth) + overlay.cardPadding * 2)
+        width: Math.min(parent.width - overlay.cardMargin * 2,
+                        Math.max(Math.ceil(content.implicitWidth), overlay.columnCount * overlay.minColumnWidth
+                                 + (overlay.columnCount - 1) * overlay.columnGap) + overlay.cardPadding * 2)
         height: Math.min(parent.height - overlay.cardMargin * 2, Math.ceil(content.implicitHeight) + overlay.cardPadding * 2)
         color: theme.background
         border.width: 1
@@ -231,27 +235,36 @@ Rectangle {
         }
         Repeater {
             model: group.modelData.shortcuts
-            RowLayout {
+            GridLayout {
                 id: shortcut
                 required property var modelData
+                // Leave a whole column for the keys when there isn't room for
+                // both them and the description. Each alternative stays whole.
+                readonly property bool compact: width < Math.round(500 * theme.textScale)
+                columns: compact ? 1 : 2
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.round(25 * theme.textScale)
-                spacing: 16
+                columnSpacing: 16
+                rowSpacing: 2
                 // Aligned explicitly, so that it's mirrored with the rest.
                 FolioText {
                     objectName: "shortcutDescription"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     horizontalAlignment: Text.AlignLeft
                     text: shortcut.modelData[0]
                     color: theme.foreground
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                 }
-                Row {
+                Flow {
+                    objectName: "shortcutWays"
+                    Layout.fillWidth: shortcut.compact
+                    Layout.minimumWidth: 0
                     spacing: 6
                     Repeater {
                         model: shortcut.modelData[1]
                         Row {
                             id: way
+                            objectName: "shortcutWay"
                             required property var modelData
                             required property int index
                             spacing: 4
@@ -276,6 +289,7 @@ Rectangle {
     // A key as a keycap, or something done with the mouse as a word.
     component Key: Item {
         id: key
+        objectName: "shortcutKey"
         required property string modelData
         readonly property bool word: modelData.startsWith("~")
         implicitWidth: word ? said.implicitWidth : Math.max(Math.round(24 * theme.textScale), cap.implicitWidth + Math.round(14 * theme.textScale))
