@@ -39,49 +39,53 @@ Rectangle {
     // done with the mouse ("click"), said rather than drawn as a key. Key
     // names (Shift, Alt, Ctrl) stay as they are in every language.
     // The preview window gives its own, in the same form.
-    // Vim motions, when the window has them on: the groups below fold the
-    // Vim keys into the built-in ones, each where the motions already are, as
-    // the fork does it -- no group of their own, just the motions where the
-    // motions already are. The motions they borrow read as arrows.
+    // With the Vim motions on, the groups below keep their built-in keys and
+    // gain the Vim ones beside them, each where the motions already are, as
+    // the fork does it -- no group of their own, so the help says both ways.
     property bool vimMotions: false
     readonly property bool mirrored: LayoutMirroring.enabled
-    // The window's shortcut groups: the plain ones, or -- with the Vim
-    // motions on -- the same groups holding the Vim keys folded in.
-    property var groups: vimMotions ? vimGroups : plainGroups
-    property var plainGroups: [
+    // The window's shortcut groups. With the Vim motions on, each keeps its
+    // built-in keys and gains the Vim ones beside them, so the help says both
+    // ways to do the same thing.
+    property var groups: [
         { title: qsTr("Moving around"), shortcuts: [
-            [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
-            [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
+            [qsTr("Move the selection"), vimMotions ? [["←", "↑", "→", "↓"], ["h"], ["j"], ["k"], ["l"]] : [["←", "↑", "→", "↓"]]],
+            [qsTr("Into a folder / back out"), vimMotions
+                ? (mirrored ? [["←"], ["→"], ["h"], ["l"]] : [["→"], ["←"], ["l"], ["h"]])
+                : (mirrored ? [["←"], ["→"]] : [["→"], ["←"]])],
             [qsTr("A screenful up or down"), [["Page Up"], ["Page Down"]]],
-            [qsTr("First or last item"), [["Home"], ["End"]]],
-            [qsTr("Open"), [["⏎"]]],
-            [qsTr("Go to the parent folder"), [["Backspace"]]],
-            [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
-            [qsTr("Go home"), [["Alt", "Home"]]],
-            [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
-            [qsTr("Show only what matches, as you type"), [["~" + qsTr("type a name")]]],
+            ...(vimMotions ? [[qsTr("Half a page up or down"), [["Ctrl", "U"], ["Ctrl", "D"]]]] : []),
+            [qsTr("First or last item"), vimMotions ? [["Home"], ["End"], ["g", "g"], ["Shift", "G"]] : [["Home"], ["End"]]],
+            [qsTr("Open"), vimMotions ? [["⏎"], ["o"]] : [["⏎"]]],
+            [qsTr("Go to the parent folder"), vimMotions ? [["Backspace"], ["-"]] : [["Backspace"]]],
+            [qsTr("Back / forward"), vimMotions ? [["Alt", "←"], ["Alt", "→"], ["Shift", "H"], ["Shift", "L"]] : [["Alt", "←"], ["Alt", "→"]]],
+            [qsTr("Go home"), vimMotions ? [["Alt", "Home"], ["g", "h"]] : [["Alt", "Home"]]],
+            [qsTr("Type a path or a server's address"), vimMotions ? [["Ctrl", "L"], ["Alt", "D"], [":"]] : [["Ctrl", "L"], ["Alt", "D"]]],
+            [qsTr("Show only what matches, as you type"), vimMotions ? [["i"]] : [["~" + qsTr("type a name")]]],
             [qsTr("Search this folder and below"), [["/"]]],
             [qsTr("Search by extension, alone or after a name"), [["/", "~ext:jpg,png"]]],
             [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
         ]},
         { title: qsTr("Selecting"), shortcuts: [
-            [qsTr("Select a range"), [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"]]],
-            [qsTr("Add or remove one"), [["Ctrl", "~" + qsTr("click")], ["Ctrl", "Space"]]],
+            ...(vimMotions ? [[qsTr("Visual select"), [["v"]]]] : []),
+            [qsTr("Select a range"), vimMotions ? [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"], ["Shift", "J"], ["Shift", "K"]] : [["Shift", "~" + qsTr("click")], ["Shift", "↑↓"]]],
+            [qsTr("Add or remove one"), vimMotions ? [["Ctrl", "~" + qsTr("click")], ["Ctrl", "Space"], ["Alt", "~" + qsTr("click")]] : [["Ctrl", "~" + qsTr("click")], ["Ctrl", "Space"]]],
             [qsTr("Move without changing the selection"), [["Ctrl", "↑↓"]]],
             [qsTr("Select with a rectangle"), [["~" + qsTr("drag on empty space")]]],
             [qsTr("Select everything"), [["Ctrl", "A"]]]
         ]},
         { title: qsTr("Files"), shortcuts: [
-            [qsTr("Copy, cut, paste"), [["Ctrl", "C"], ["Ctrl", "X"], ["Ctrl", "V"]]],
-            [qsTr("Copy the path as text"), [["Ctrl", "Shift", "C"]]],
-            [qsTr("Rename"), [["F2"]]],
+            [qsTr("Copy, cut, paste"), vimMotions ? [["Ctrl", "C"], ["Ctrl", "X"], ["Ctrl", "V"], ["y", "y"], ["x"], ["p"]] : [["Ctrl", "C"], ["Ctrl", "X"], ["Ctrl", "V"]]],
+            [qsTr("Copy the path as text"), vimMotions ? [["Ctrl", "Shift", "C"], ["Shift", "Y"]] : [["Ctrl", "Shift", "C"]]],
+            [qsTr("Rename"), vimMotions ? [["F2"], ["r"]] : [["F2"]]],
             [qsTr("Duplicate"), [["Ctrl", "Shift", "D"]]],
-            [qsTr("New folder"), [["Ctrl", "Shift", "N"]]],
+            [qsTr("New folder"), vimMotions ? [["Ctrl", "Shift", "N"], ["a"]] : [["Ctrl", "Shift", "N"]]],
             [qsTr("Preview the selected file"), [["Space"]]],
-            [qsTr("Move to the trash"), [["Delete"]]],
-            [qsTr("Delete permanently (asks first)"), [["Shift", "Delete"]]],
-            [qsTr("Undo / redo"), [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]]],
-            [qsTr("Pin or unpin the folder"), [["Ctrl", "P"]]],
+            [qsTr("Move to the trash"), vimMotions ? [["Delete"], ["d", "d"]] : [["Delete"]]],
+            [qsTr("Delete permanently (asks first)"), vimMotions ? [["Shift", "Delete"], ["Shift", "D"]] : [["Shift", "Delete"]]],
+            [qsTr("Undo / redo"), vimMotions ? [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"], ["u"], ["Ctrl", "R"]] : [["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]]],
+            [qsTr("Pin or unpin the folder"), vimMotions ? [["Ctrl", "P"], ["Shift", "P"]] : [["Ctrl", "P"]]],
+            ...(vimMotions ? [[qsTr("Open the file menu"), [["m"]]]] : []),
             [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
             [qsTr("Stop the work under way"), [["Escape"]]],
             [qsTr("Clear what waits behind it"), [["Shift", "Escape"]]]
@@ -91,61 +95,8 @@ Rectangle {
             [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
             [qsTr("Next or previous sort order"), [["Ctrl", "S"], ["Ctrl", "Shift", "S"]]],
             [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
-            [qsTr("Show hidden files"), [["Ctrl", "H"]]],
-            [qsTr("Reload"), [["F5"]]]
-        ]},
-        { title: qsTr("Window"), shortcuts: [
-            [qsTr("New window"), [["Ctrl", "N"]]],
-            [qsTr("Split into two panes"), [["Ctrl", "Alt", "N"]]],
-            [qsTr("Close the right pane"), [["Ctrl", "W"]]],
-            [qsTr("Unpin from the sidebar"), [["Delete"]]],
-            [qsTr("Show these shortcuts"), [["?"]]]
-        ]}
-    ]
-    property var vimGroups: [
-        { title: qsTr("Moving around"), shortcuts: [
-            [qsTr("Move the selection"), [["h"], ["j"], ["k"], ["l"]]],
-            [qsTr("Into a folder / back out"), [["l"], ["h"]]],
-            [qsTr("First or last item"), [["g", "g"], ["Shift", "G"]]],
-            [qsTr("Half a page up or down"), [["Ctrl", "U"], ["Ctrl", "D"]]],
-            [qsTr("A screenful up or down"), [["Page Up"], ["Page Down"]]],
-            [qsTr("Open"), [["o"], ["⏎"]]],
-            [qsTr("Go to the parent folder"), [["-"], ["Backspace"]]],
-            [qsTr("Back / forward"), [["Shift", "H"], ["Shift", "L"]]],
-            [qsTr("Go home"), [["g", "h"], ["Alt", "Home"]]],
-            [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"], [":"]]],
-            [qsTr("Show only what matches, as you type"), [["i"]]],
-            [qsTr("Search this folder and below"), [["/"]]],
-            [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
-        ]},
-        { title: qsTr("Selecting"), shortcuts: [
-            [qsTr("Visual select"), [["v"]]],
-            [qsTr("Select a range"), [["Shift", "J"], ["Shift", "K"], ["Shift", "↑↓"]]],
-            [qsTr("Add or remove one"), [["Alt", "~" + qsTr("click")]]],
-            [qsTr("Select with a rectangle"), [["~" + qsTr("drag on empty space")]]],
-            [qsTr("Select everything"), [["Ctrl", "A"]]]
-        ]},
-        { title: qsTr("Files"), shortcuts: [
-            [qsTr("Copy, cut, paste"), [["y", "y"], ["x"], ["p"]]],
-            [qsTr("Copy the path as text"), [["Shift", "Y"]]],
-            [qsTr("Rename"), [["r"]]],
-            [qsTr("New folder"), [["a"]]],
-            [qsTr("Preview the selected file"), [["Space"]]],
-            [qsTr("Move to the trash"), [["d", "d"], ["Delete"]]],
-            [qsTr("Delete permanently (asks first)"), [["Shift", "D"], ["Shift", "Delete"]]],
-            [qsTr("Undo / redo"), [["u"], ["Ctrl", "R"]]],
-            [qsTr("Pin or unpin the folder"), [["Shift", "P"]]],
-            [qsTr("Open the file menu"), [["m"]]],
-            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
-            [qsTr("Stop the work under way"), [["Escape"]]]
-        ]},
-        { title: qsTr("View"), shortcuts: [
-            [qsTr("Columns, list or grid"), [["Ctrl", "1"], ["Ctrl", "2"], ["Ctrl", "3"]]],
-            [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
-            [qsTr("Next or previous sort order"), [["Ctrl", "S"], ["Ctrl", "Shift", "S"]]],
-            [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
-            [qsTr("Show hidden files"), [["."], ["Ctrl", "H"]]],
-            [qsTr("Reload"), [["Shift", "R"], ["F5"]]]
+            [qsTr("Show hidden files"), vimMotions ? [["Ctrl", "H"], ["."]] : [["Ctrl", "H"]]],
+            [qsTr("Reload"), vimMotions ? [["F5"], ["Shift", "R"]] : [["F5"]]]
         ]},
         { title: qsTr("Window"), shortcuts: [
             [qsTr("New window"), [["Ctrl", "N"]]],

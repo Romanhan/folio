@@ -87,6 +87,12 @@ FocusScope {
         if (view.item && view.item.exitVisual)
             view.item.exitVisual(narrow)
     }
+    // A built-in file key ends a waiting Vim chord and visual mode, as the
+    // Vim keys do, so d, Ctrl+C, d can't carry the first d on to a delete.
+    function finishFileAction() {
+        clearChord()
+        exitVisual(false)
+    }
     onTypingChanged: if (typing) clearChord()
     onActiveChanged: if (!active) clearChord()
     onVimMotionsChanged: if (!vimMotions) { clearChord(); exitVisual(false) }
@@ -239,29 +245,29 @@ FocusScope {
             backend.showMessage(problem)
     }
 
-    Shortcut { sequence: "Space"; enabled: pane.fileKeys; onActivated: backend.togglePreview(pane.current.path || "") }
-    Shortcut { sequences: [StandardKey.Copy]; enabled: pane.fileKeys; onActivated: fileOps.copy(pane.selectedPaths()) }
+    Shortcut { sequence: "Space"; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); backend.togglePreview(pane.current.path || "") } }
+    Shortcut { sequences: [StandardKey.Copy]; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); fileOps.copy(pane.selectedPaths()) } }
     // Ctrl+X alone: StandardKey.Cut is Shift+Delete too on Linux, which
     // deletes for good here.
-    Shortcut { sequence: "Ctrl+X"; enabled: pane.fileKeys; onActivated: fileOps.cut(pane.selectedPaths()) }
-    Shortcut { sequences: [StandardKey.Paste]; enabled: pane.fileKeys; onActivated: fileOps.paste(backend.path) }
+    Shortcut { sequence: "Ctrl+X"; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); fileOps.cut(pane.selectedPaths()) } }
+    Shortcut { sequences: [StandardKey.Paste]; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); fileOps.paste(backend.path) } }
     // "Yank": the selected path (or the folder's) as text, for a terminal.
-    Shortcut { sequence: "Ctrl+Shift+C"; enabled: pane.fileKeys; onActivated: { const paths = pane.selectedPaths(); fileOps.yank(paths.length > 0 ? paths : [backend.path]) } }
-    Shortcut { sequence: "Delete"; enabled: pane.fileKeys; onActivated: pane.deleteSelected() }
+    Shortcut { sequence: "Ctrl+Shift+C"; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); const paths = pane.selectedPaths(); fileOps.yank(paths.length > 0 ? paths : [backend.path]) } }
+    Shortcut { sequence: "Delete"; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); pane.deleteSelected() } }
     // Shift+Delete skips the trash, after asking.
-    Shortcut { sequence: "Shift+Del"; enabled: pane.fileKeys; onActivated: pane.confirmDelete(pane.selectedPaths()) }
-    Shortcut { sequence: "F2"; enabled: pane.fileKeys && !pane.inTrash; onActivated: if (pane.current.path) pane.openRename(pane.current) }
-    Shortcut { sequence: "Ctrl+Z"; enabled: pane.paneKeys; onActivated: fileOps.undo() }
-    Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: pane.paneKeys; onActivated: fileOps.redo() }
-    Shortcut { sequences: [StandardKey.SelectAll]; enabled: pane.keys; onActivated: backend.folder.selectAll() }
+    Shortcut { sequence: "Shift+Del"; enabled: pane.fileKeys; onActivated: { pane.finishFileAction(); pane.confirmDelete(pane.selectedPaths()) } }
+    Shortcut { sequence: "F2"; enabled: pane.fileKeys && !pane.inTrash; onActivated: { pane.finishFileAction(); if (pane.current.path) pane.openRename(pane.current) } }
+    Shortcut { sequence: "Ctrl+Z"; enabled: pane.paneKeys; onActivated: { pane.finishFileAction(); fileOps.undo() } }
+    Shortcut { sequences: ["Ctrl+Shift+Z", "Ctrl+Y"]; enabled: pane.paneKeys; onActivated: { pane.finishFileAction(); fileOps.redo() } }
+    Shortcut { sequences: [StandardKey.SelectAll]; enabled: pane.keys; onActivated: { pane.finishFileAction(); backend.folder.selectAll() } }
     // Escape stops file work under way; otherwise it dismisses a problem
     // the banner says, narrows a selection of several back to the cursor,
     // then ends a search.
-    Shortcut { sequence: "Escape"; enabled: pane.keys && fileOps.busy.length > 0; onActivated: fileOps.cancel() }
+    Shortcut { sequence: "Escape"; enabled: pane.keys && fileOps.busy.length > 0; onActivated: { pane.finishFileAction(); fileOps.cancel() } }
     // The banner's buttons stay out of the keyboard's way, as Cancel does:
     // Escape stops the work under way, and with Shift, lets go of all that
     // waits behind it.
-    Shortcut { sequence: "Shift+Escape"; enabled: pane.keys && (fileOps.queued || 0) > 0; onActivated: fileOps.clearQueue() }
+    Shortcut { sequence: "Shift+Escape"; enabled: pane.keys && (fileOps.queued || 0) > 0; onActivated: { pane.finishFileAction(); fileOps.clearQueue() } }
     Shortcut {
         sequence: "Escape"
         enabled: pane.keys && fileOps.busy.length === 0
@@ -287,23 +293,23 @@ FocusScope {
         const anchor = view.item && view.item.menuAnchor ? view.item.menuAnchor() : null
         pane.showFileMenu(pane.current.path ? pane.current : null, backend.path, anchor, null, openedWithShift)
     }
-    Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Menu"]; enabled: pane.keys; onActivated: pane.showKeyFileMenu(false) }
-    Shortcut { sequence: "Shift+F10"; enabled: pane.keys; onActivated: pane.showKeyFileMenu(true) }
-    Shortcut { sequence: "Ctrl+Shift+D"; enabled: pane.fileKeys && !pane.inTrash; onActivated: if (pane.current.path) fileOps.duplicate(pane.current.path) }
+    Shortcut { sequences: ["Alt+Return", "Alt+Enter", "Menu"]; enabled: pane.keys; onActivated: { pane.finishFileAction(); pane.showKeyFileMenu(false) } }
+    Shortcut { sequence: "Shift+F10"; enabled: pane.keys; onActivated: { pane.finishFileAction(); pane.showKeyFileMenu(true) } }
+    Shortcut { sequence: "Ctrl+Shift+D"; enabled: pane.fileKeys && !pane.inTrash; onActivated: { pane.finishFileAction(); if (pane.current.path) fileOps.duplicate(pane.current.path) } }
     Shortcut { sequences: [StandardKey.New]; enabled: pane.paneKeys; onActivated: backend.newWindow() }
-    Shortcut { sequence: "Ctrl+Shift+N"; enabled: pane.fileKeys && !pane.inTrash; onActivated: pane.openNewFolder(backend.path) }
+    Shortcut { sequence: "Ctrl+Shift+N"; enabled: pane.fileKeys && !pane.inTrash; onActivated: { pane.finishFileAction(); pane.openNewFolder(backend.path) } }
     // Works from the path and search fields too; pressed again in the path bar, it selects the path to replace.
     Shortcut { sequences: ["Ctrl+L", "Alt+D"]; enabled: pane.viewKeys; onActivated: pathBar.editPath() }
     // Pins the selected folder, or the folder being shown when a file is
     // selected; pressed again, unpins it.
-    Shortcut { sequence: "Ctrl+P"; enabled: pane.viewKeys && !pane.inView; onActivated: pane.togglePin(pane.current.isDir ? pane.current.path : backend.path) }
+    Shortcut { sequence: "Ctrl+P"; enabled: pane.viewKeys && !pane.inView; onActivated: { pane.finishFileAction(); pane.togglePin(pane.current.isDir ? pane.current.path : backend.path) } }
     Shortcut { sequence: "Ctrl+1"; enabled: pane.viewKeys; onActivated: pane.viewMode = "columns" }
     Shortcut { sequence: "Ctrl+2"; enabled: pane.viewKeys; onActivated: pane.viewMode = "list" }
     Shortcut { sequence: "Ctrl+3"; enabled: pane.viewKeys; onActivated: pane.viewMode = "grid" }
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; enabled: pane.viewKeys; onActivated: pane.zoomBy(1) }
     Shortcut { sequences: [StandardKey.ZoomOut]; enabled: pane.viewKeys; onActivated: pane.zoomBy(-1) }
     Shortcut { sequence: "Ctrl+0"; enabled: pane.viewKeys; onActivated: pane.zoom = 1 }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: pane.keys; onActivated: if (pane.current.path) backend.open(pane.current.path) }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: pane.keys; onActivated: { pane.finishFileAction(); if (pane.current.path) backend.open(pane.current.path) } }
     Shortcut { sequences: ["Backspace", "Alt+Up"]; enabled: pane.keys; onActivated: backend.goUp() }
     Shortcut { sequences: ["Alt+Left", "Back"]; enabled: pane.viewKeys; onActivated: backend.back() }
     Shortcut { sequences: ["Alt+Right", "Forward"]; enabled: pane.viewKeys; onActivated: backend.forward() }

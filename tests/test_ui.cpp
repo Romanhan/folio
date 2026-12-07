@@ -1448,6 +1448,39 @@ private slots:
         QTRY_COMPARE(pane->property("current").toMap().value("path").toString(), dir.filePath("a.txt"));
     }
 
+    void vimBuiltInFileKeysEndAChord()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 2);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *pane = f.pane;
+        QVERIFY(window && pane);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_VERIFY(pane->property("fileKeys").toBool());
+
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(pane->property("vimMotions").toBool());
+
+        // A built-in file key ends a waiting chord, so d, Ctrl+C, d is not a
+        // delete: the second d starts a chord of its own.
+        QTest::keyClick(window, Qt::Key_D);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QStringLiteral("d"));
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QString());
+        QTest::keyClick(window, Qt::Key_D);
+        QTRY_COMPARE(pane->property("pendingKey").toString(), QStringLiteral("d"));
+        QCOMPARE(f.backend->folder()->count(), 2);
+
+        // It leaves visual mode too, as the Vim file keys do.
+        QTest::keyClick(window, Qt::Key_V);
+        QTRY_VERIFY(pane->property("visualMode").toBool());
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!pane->property("visualMode").toBool());
+    }
+
     void vimHalfPageStepsTheSidebarCursor()
     {
         QTemporaryDir dir;
@@ -1516,6 +1549,23 @@ private slots:
         QTRY_COMPARE(folder->narrow(), QString());
         QTRY_COMPARE(folder->count(), 3);
         QTRY_VERIFY(pane->property("keys").toBool());
+
+        // A search up doesn't stop the filter that follows: i lets the search
+        // go first, so its query can't refuse the new text.
+        QTest::keyClick(window, Qt::Key_Slash);
+        typeText(window, QStringLiteral("a"));
+        QTRY_COMPARE(folder->query(), QStringLiteral("a"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(!pane->property("typing").toBool());
+        QCOMPARE(folder->query(), QStringLiteral("a"));
+        QCOMPARE(folder->narrow(), QString());
+        QTest::keyClick(window, Qt::Key_I);
+        QTRY_COMPARE(folder->query(), QString());
+        typeText(window, QStringLiteral("b"));
+        QTRY_COMPARE(folder->narrow(), QStringLiteral("b"));
+        QCOMPARE(folder->count(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(folder->narrow(), QString());
     }
 
     void cutItemsDrawDimmerInEveryView()
@@ -4755,7 +4805,8 @@ private slots:
     {
         // With the Vim motions on, the groups the overlay shows are the
         // built-in ones holding the Vim keys folded in: no group of their own,
-        // just the motions where the motions already are.
+        // just the motions where the motions already are. The built-in keys
+        // stay, so the help never hides a shortcut that still works.
         QTemporaryDir dir;
         Theme theme(dir.filePath("theme"));
         QmlTestHost host(nullptr, false);
@@ -4763,40 +4814,48 @@ private slots:
         QVERIFY2(host.loadUrl(QUrl("qrc:/FolioUI/HelpOverlay.qml")), qPrintable(host.lastError));
         QVERIFY2(host.warnings.isEmpty(), qPrintable(host.warnings.join('\n')));
         QVERIFY(host.root);
+        const auto findWays = [](const QVariantList &groups, const QString &groupTitle, const QString &rowTitle) {
+            for (const QVariant &entry : groups) {
+                const QVariantMap group = entry.toMap();
+                if (group.value("title").toString() != groupTitle)
+                    continue;
+                for (const QVariant &rowVar : group.value("shortcuts").toList()) {
+                    const QVariantList row = rowVar.toList();
+                    if (row.value(0).toString() == rowTitle)
+                        return row.value(1).toList();
+                }
+            }
+            return QVariantList();
+        };
+        const auto hasWay = [](const QVariantList &ways, const QStringList &keys) {
+            for (const QVariant &wayVar : ways)
+                if (wayVar.toStringList() == keys)
+                    return true;
+            return false;
+        };
+
+        // Off, the help is the built-in one, and still says how to turn the
+        // motions on.
+        const QVariantList plain = host.root->property("groups").toList();
+        QCOMPARE(plain.count(), 5);
+        QVERIFY(hasWay(findWays(plain, "Files", "Copy, cut, paste"), {"Ctrl", "C"}));
+        QVERIFY(!hasWay(findWays(plain, "Files", "Copy, cut, paste"), {"y", "y"}));
+        QVERIFY(hasWay(findWays(plain, "Window", "Toggle Vim motions"), {"Shift", "V"}));
+
+        // On, the built-in keys stay and the Vim ones join them.
         QVERIFY(host.root->setProperty("vimMotions", true));
         const QVariantList groups = host.root->property("groups").toList();
         QCOMPARE(groups.count(), 5);
         bool sawVimGroup = false;
-        bool sawFiles = false;
-        bool sawCopyY = false;
-        for (const QVariant &entry : groups) {
-            const QVariantMap group = entry.toMap();
-            const QString title = group.value("title").toString();
-            if (title == QStringLiteral("Vim motions")) {
+        for (const QVariant &entry : groups)
+            if (entry.toMap().value("title").toString() == QStringLiteral("Vim motions"))
                 sawVimGroup = true;
-                break;
-            }
-            if (title != QStringLiteral("Files"))
-                continue;
-            sawFiles = true;
-            for (const QVariant &rowVar : group.value("shortcuts").toList()) {
-                const QVariantList row = rowVar.toList();
-                if (row.value(0).toString() != QStringLiteral("Copy, cut, paste"))
-                    continue;
-                const QVariantList ways = row.value(1).toList();
-                for (const QVariant &wayVar : ways) {
-                    const QVariantList way = wayVar.toList();
-                    for (const QVariant &key : way) {
-                        if (key.toString() == QStringLiteral("y")) {
-                            sawCopyY = true;
-                        }
-                    }
-                }
-            }
-        }
         QVERIFY(!sawVimGroup);
-        QVERIFY(sawFiles);
-        QVERIFY(sawCopyY);
+        QVERIFY(hasWay(findWays(groups, "Files", "Copy, cut, paste"), {"Ctrl", "C"}));
+        QVERIFY(hasWay(findWays(groups, "Files", "Copy, cut, paste"), {"y", "y"}));
+        QVERIFY(hasWay(findWays(groups, "Files", "Clear what waits behind it"), {"Shift", "Escape"}));
+        QVERIFY(hasWay(findWays(groups, "Selecting", "Visual select"), {"v"}));
+        QVERIFY(hasWay(findWays(groups, "Window", "Toggle Vim motions"), {"Shift", "V"}));
     }
 
     void folioCheckBoxAndCheckedMenuItemsWorkConsistently()

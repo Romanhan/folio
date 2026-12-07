@@ -1187,13 +1187,31 @@ private slots:
         QVERIFY(!window->property("vimMotions").toBool());
         QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
         QTRY_VERIFY(!window->property("vimMotions").toBool());
-        // The motions do move the files' list when the setting is on.
-        window->setProperty("vimMotions", true);
-        QVERIFY(window->property("vimMotions").toBool());
+        QPointer<QQuickWindow> first(window);
+        window->close();
+        QTRY_VERIFY(!first);
+
+        // With the setting saved on, a chooser opens with the motions, and j
+        // moves the files' list there too.
+        QSettings saved;
+        saved.setValue("vimMotions", true);
+        saved.sync();
+        window = open(request);
+        QVERIFY(window);
+        pane = window->property("activePane").value<QObject *>();
+        QVERIFY(pane);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
         QMetaObject::invokeMethod(pane, "focusView");
         QTRY_VERIFY(window->activeFocusItem() != nullptr);
+        const auto cursor = [&] { return pane->property("current").toMap().value("path").toString(); };
+        // gg goes to the first item, then j to the next: the saved setting
+        // alone turned the motions on, and they move the selection.
+        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_G);
+        QTRY_VERIFY(!cursor().isEmpty());
+        const QString firstItem = cursor();
         QTest::keyClick(window, Qt::Key_J);
-        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QTRY_VERIFY(cursor() != firstItem);
         QPointer<QQuickWindow> closing(window);
         window->close();
         QTRY_VERIFY(!closing);

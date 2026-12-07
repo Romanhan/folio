@@ -80,8 +80,11 @@ Rectangle {
         searchField.cursorPosition = searchField.text.length
     }
     // i, with the Vim motions on: start filtering this folder, the keyboard
-    // in the field, as a bare letter does with them off.
+    // in the field, as a bare letter does with them off. A search up is let
+    // go first: its query would otherwise refuse the filter's text.
     function startNarrow() {
+        searchDelay.stop()
+        backend.folder.query = ""
         narrowing = true
         searchField.text = backend.folder.narrow
         searchField.forceActiveFocus()
