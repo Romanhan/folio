@@ -173,6 +173,20 @@ Rectangle {
             event.accepted = true
             return
         }
+        if (sidebar.vimMotions && event.key === Qt.Key_D && event.modifiers & Qt.ControlModifier) {
+            // Half a screen down from the sidebar when motions are on.
+            const half = Math.max(1, Math.floor(flick.height / 40 / 2))
+            cursor = Math.min(rows.length - 1, cursor + half)
+            event.accepted = true
+            return
+        }
+        if (sidebar.vimMotions && event.key === Qt.Key_U && event.modifiers & Qt.ControlModifier) {
+            // Half a screen up from the sidebar when motions are on.
+            const half = Math.max(1, Math.floor(flick.height / 40 / 2))
+            cursor = Math.max(0, cursor - half)
+            event.accepted = true
+            return
+        }
         if (!sidebar.vimMotions || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
             return
         const shift = (event.modifiers & Qt.ShiftModifier) !== 0
