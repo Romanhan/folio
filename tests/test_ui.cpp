@@ -1354,6 +1354,97 @@ private slots:
         QVERIFY(bound.contains(QKeySequence("Shift+Del")));
     }
 
+    void vimMotionsOffUntilShiftVTogglesThemOn()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        write(dir.filePath("c.txt"), "c");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 3);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *pane = f.pane;
+        QVERIFY(window && pane);
+        QVERIFY(!window->property("vimMotions").toBool());
+
+        QMetaObject::invokeMethod(pane, "focusView");
+        QTRY_VERIFY(pane->property("keys").toBool());
+        const auto cursor = [&]() { return pane->property("current").toMap().value("path").toString(); };
+        QTRY_COMPARE(cursor(), dir.filePath("a.txt"));
+
+        // The built-in keys stand in while the motions are off: j moves
+        // nothing, and no file key answers.
+        QTest::keyClick(window, Qt::Key_J);
+        QCoreApplication::processEvents();
+        QTRY_COMPARE(cursor(), dir.filePath("a.txt"));
+
+        // Shift+V turns the motions on, and Shift+J / v keep the selection
+        // and the visual mode theirs to extend or leave.
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QTRY_VERIFY(pane->property("vimMotions").toBool());
+
+        QTest::keyClick(window, Qt::Key_J);
+        QTRY_COMPARE(cursor(), dir.filePath("b.txt"));
+        QTest::keyClick(window, Qt::Key_J, Qt::ShiftModifier);
+        QTRY_COMPARE(f.backend->folder()->selectedCount(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(f.backend->folder()->selectedCount(), 1);
+
+        QTest::keyClick(window, Qt::Key_V);
+        QTest::keyClick(window, Qt::Key_K);
+        QTRY_COMPARE(f.backend->folder()->selectedCount(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(f.backend->folder()->selectedCount(), 1);
+    }
+
+    void vimMotionsFileKeysAndChordsWork()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a");
+        write(dir.filePath("b.txt"), "b");
+        write(dir.filePath("c.txt"), "c");
+        FolioWindowFixture f(dir.path(), dir.path(), QStringLiteral("list"), QSize(900, 640), 3);
+        QVERIFY(f.ready);
+        QQuickWindow *window = f.window;
+        QQuickItem *pane = f.pane;
+        QVERIFY(window && pane);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_VERIFY(pane->property("fileKeys").toBool());
+        auto *fileOps = pane->property("paneFileOps").value<FileOps *>();
+        QVERIFY(fileOps);
+
+        // Shift+V turns the motions on; then y copies at once, r renames,
+        // a makes a folder, : types a path, and gg / G walk the list.
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QTest::keyClick(window, Qt::Key_Y);
+        QTRY_VERIFY(fileOps->canPaste());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(fileOps->canPaste());
+
+        QTest::keyClick(window, Qt::Key_R);
+        QTRY_VERIFY(pane->property("asking").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane->property("asking").toBool());
+
+        QTest::keyClick(window, Qt::Key_A);
+        QTRY_VERIFY(pane->property("asking").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane->property("asking").toBool());
+
+        QTest::keyClick(window, Qt::Key_Colon);
+        QTRY_VERIFY(pane->property("editingPath").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane->property("editingPath").toBool());
+
+        QTest::keyClick(window, Qt::Key_G, Qt::ShiftModifier);
+        QTRY_COMPARE(pane->property("current").toMap().value("path").toString(), dir.filePath("c.txt"));
+        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_G);
+        QTRY_COMPARE(pane->property("current").toMap().value("path").toString(), dir.filePath("a.txt"));
+    }
+
     void cutItemsDrawDimmerInEveryView()
     {
         QTemporaryDir home;
@@ -4585,6 +4676,54 @@ private slots:
         QVERIFY(foundAltD);
         QVERIFY(foundSortOrder);
         QVERIFY(foundFoldersFirst);
+    }
+
+    void helpOverlayFoldsTheVimKeysIntoTheBuiltInGroupsWhenOn()
+    {
+        // With the Vim motions on, the groups the overlay shows are the
+        // built-in ones holding the Vim keys folded in: no group of their own,
+        // just the motions where the motions already are.
+        QTemporaryDir dir;
+        Theme theme(dir.filePath("theme"));
+        QmlTestHost host(nullptr, false);
+        host.setContextProperty("theme", &theme);
+        QVERIFY2(host.loadUrl(QUrl("qrc:/FolioUI/HelpOverlay.qml")), qPrintable(host.lastError));
+        QVERIFY2(host.warnings.isEmpty(), qPrintable(host.warnings.join('\n')));
+        QVERIFY(host.root);
+        QVERIFY(host.root->setProperty("vimMotions", true));
+        const QVariantList groups = host.root->property("groups").toList();
+        QCOMPARE(groups.count(), 5);
+        bool sawVimGroup = false;
+        bool sawFiles = false;
+        bool sawCopyY = false;
+        for (const QVariant &entry : groups) {
+            const QVariantMap group = entry.toMap();
+            const QString title = group.value("title").toString();
+            if (title == QStringLiteral("Vim motions")) {
+                sawVimGroup = true;
+                break;
+            }
+            if (title != QStringLiteral("Files"))
+                continue;
+            sawFiles = true;
+            for (const QVariant &rowVar : group.value("shortcuts").toList()) {
+                const QVariantList row = rowVar.toList();
+                if (row.value(0).toString() != QStringLiteral("Copy, cut, paste"))
+                    continue;
+                const QVariantList ways = row.value(1).toList();
+                for (const QVariant &wayVar : ways) {
+                    const QVariantList way = wayVar.toList();
+                    for (const QVariant &key : way) {
+                        if (key.toString() == QStringLiteral("y")) {
+                            sawCopyY = true;
+                        }
+                    }
+                }
+            }
+        }
+        QVERIFY(!sawVimGroup);
+        QVERIFY(sawFiles);
+        QVERIFY(sawCopyY);
     }
 
     void folioCheckBoxAndCheckedMenuItemsWorkConsistently()

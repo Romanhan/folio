@@ -24,9 +24,13 @@ Rectangle {
         const page = flick.height - 40
         const by = { [Qt.Key_Up]: -40, [Qt.Key_Down]: 40, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page,
                      [Qt.Key_Home]: -flick.contentHeight, [Qt.Key_End]: flick.contentHeight }[event.key]
-        if (by === undefined)
+        // With the Vim motions on, hjkl move through the list the arrows do.
+        const scrollBy = vimMotions && (event.key === Qt.Key_J || event.key === Qt.Key_K)
+            ? (event.key === Qt.Key_J ? 40 : -40)
+            : by
+        if (scrollBy === undefined)
             return
-        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + by))
+        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, flick.contentY + scrollBy))
         event.accepted = true
     }
 
@@ -35,8 +39,16 @@ Rectangle {
     // done with the mouse ("click"), said rather than drawn as a key. Key
     // names (Shift, Alt, Ctrl) stay as they are in every language.
     // The preview window gives its own, in the same form.
+    // Vim motions, when the window has them on: the groups below fold the
+    // Vim keys into the built-in ones, each where the motions already are, as
+    // the fork does it -- no group of their own, just the motions where the
+    // motions already are. The motions they borrow read as arrows.
+    property bool vimMotions: false
     readonly property bool mirrored: LayoutMirroring.enabled
-    property var groups: [
+    // The window's shortcut groups: the plain ones, or -- with the Vim
+    // motions on -- the same groups holding the Vim keys folded in.
+    property var groups: vimMotions ? vimGroups : plainGroups
+    property var plainGroups: [
         { title: qsTr("Moving around"), shortcuts: [
             [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
             [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
@@ -87,6 +99,59 @@ Rectangle {
             [qsTr("Split into two panes"), [["Ctrl", "Alt", "N"]]],
             [qsTr("Close the right pane"), [["Ctrl", "W"]]],
             [qsTr("Unpin from the sidebar"), [["Delete"]]],
+            [qsTr("Show these shortcuts"), [["?"]]]
+        ]}
+    ]
+    property var vimGroups: [
+        { title: qsTr("Moving around"), shortcuts: [
+            [qsTr("Move the selection"), [["h"], ["j"], ["k"], ["l"]]],
+            [qsTr("Into a folder / back out"), [["l"], ["h"]]],
+            [qsTr("First or last item"), [["g", "g"], ["Shift", "G"]]],
+            [qsTr("Half a page up or down"), [["Ctrl", "U"], ["Ctrl", "D"]]],
+            [qsTr("A screenful up or down"), [["Page Up"], ["Page Down"]]],
+            [qsTr("Open"), [["o"], ["⏎"]]],
+            [qsTr("Go to the parent folder"), [["-"], ["Backspace"]]],
+            [qsTr("Back / forward"), [["Shift", "H"], ["Shift", "L"]]],
+            [qsTr("Go home"), [["g", "h"], ["Alt", "Home"]]],
+            [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"], [":"]]],
+            [qsTr("Search this folder and below"), [["/"]]],
+            [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
+        ]},
+        { title: qsTr("Selecting"), shortcuts: [
+            [qsTr("Visual select"), [["v"]]],
+            [qsTr("Select a range"), [["Shift", "J"], ["Shift", "K"], ["Shift", "↑↓"]]],
+            [qsTr("Add or remove one"), [["Alt", "~" + qsTr("click")]]],
+            [qsTr("Select with a rectangle"), [["~" + qsTr("drag on empty space")]]],
+            [qsTr("Select everything"), [["Ctrl", "A"]]]
+        ]},
+        { title: qsTr("Files"), shortcuts: [
+            [qsTr("Copy, cut, paste"), [["y", "y"], ["x"], ["p"]]],
+            [qsTr("Copy the path as text"), [["Shift", "Y"]]],
+            [qsTr("Rename"), [["r"]]],
+            [qsTr("New folder"), [["a"]]],
+            [qsTr("Preview the selected file"), [["Space"]]],
+            [qsTr("Move to the trash"), [["d", "d"], ["Delete"]]],
+            [qsTr("Delete permanently (asks first)"), [["Shift", "D"], ["Shift", "Delete"]]],
+            [qsTr("Undo / redo"), [["u"], ["Ctrl", "R"]]],
+            [qsTr("Pin or unpin the folder"), [["Shift", "P"]]],
+            [qsTr("Open the file menu"), [["m"]]],
+            [qsTr("Everything else"), [["~" + qsTr("right-click")], ["Alt", "⏎"]]],
+            [qsTr("Stop the work under way"), [["Escape"]]]
+        ]},
+        { title: qsTr("View"), shortcuts: [
+            [qsTr("Columns, list or grid"), [["Ctrl", "1"], ["Ctrl", "2"], ["Ctrl", "3"]]],
+            [qsTr("Bigger, smaller or normal tiles and rows"), [["Ctrl", "="], ["Ctrl", "-"], ["Ctrl", "0"]]],
+            [qsTr("Next or previous sort order"), [["Ctrl", "S"], ["Ctrl", "Shift", "S"]]],
+            [qsTr("Folders first"), [["Ctrl", "Alt", "S"]]],
+            [qsTr("Show hidden files"), [["."], ["Ctrl", "H"]]],
+            [qsTr("Reload"), [["Shift", "R"], ["F5"]]]
+        ]},
+        { title: qsTr("Window"), shortcuts: [
+            [qsTr("New window"), [["Ctrl", "N"]]],
+            [qsTr("Split into two panes"), [["Ctrl", "Alt", "N"]]],
+            [qsTr("Close the right pane"), [["Ctrl", "W"]]],
+            [qsTr("Unpin from the sidebar"), [["Delete"]]],
+            [qsTr("Toggle Vim motions"), [["Shift", "V"]]],
             [qsTr("Show these shortcuts"), [["?"]]]
         ]}
     ]

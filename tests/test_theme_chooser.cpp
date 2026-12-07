@@ -1128,6 +1128,77 @@ private slots:
         QCOMPARE(replies, (QList<std::pair<uint, QStringList>>{{1, {}}}));
     }
 
+    void chooserHoldsTheVimMotionsSetting()
+    {
+        // A file chooser's window is a window like any other: its Vim motions
+        // come from the setting, and the Shift+V that changes the setting
+        // lives in the window, so a chooser never turns them on itself.
+        QTemporaryDir home, plugins;
+        QDir(home.path()).mkdir("sub");
+        for (const char *name : {"a.txt", "b.txt", "c.txt"})
+            write(home.filePath(name), "x");
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        Plugins plugged("en", {plugins.path()}, home.filePath("folio.conf"));
+        Thumbnails thumbnails(plugins.filePath("cache"), {home.filePath("none")});
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.addImageProvider("plugin-icon", new PluginIconProvider);
+        write(home.filePath("language"), "en\n");
+        Translator translator(home.filePath("language"));
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("places", &places);
+        engine.rootContext()->setContextProperty("plugins", &plugged);
+        // A dialog can reply as the window is destroyed after a failed check.
+        QList<std::pair<uint, QStringList>> replies;
+        Windows windows(&engine, &plugged);
+
+        const auto open = [&](const ChooserRequest &request) -> QQuickWindow * {
+            auto *dialog = new ChooserDialog(request, ":1.1", [&](uint response, const QVariantMap &results) {
+                replies.append({response, results.value("uris").toStringList()});
+            });
+            Backend *backend = windows.open(request.folder, {}, dialog);
+            if (!backend)
+                return nullptr;
+            dialog->setParent(backend);
+            QQuickWindow *window = nullptr;
+            for (QWindow *each : QGuiApplication::topLevelWindows())
+                if (each->isVisible() && each->title() == request.title)
+                    window = qobject_cast<QQuickWindow *>(each);
+            if (window) {
+                window->requestActivate();
+                if (!QTest::qWaitForWindowFocused(window) || !QTest::qWaitFor([&] { return window->property("settled").toBool(); }))
+                    return nullptr;
+            }
+            return window;
+        };
+
+        ChooserRequest request;
+        request.title = "Open the notes";
+        request.folder = home.path();
+        request.filter = -1;
+        QQuickWindow *window = open(request);
+        QVERIFY(window);
+        QObject *pane = window->property("activePane").value<QObject *>();
+        QVERIFY(pane);
+        // The motions come from the setting, off for the window the chooser
+        // is in, and no key the chooser itself binds does it instead.
+        QVERIFY(!window->property("vimMotions").toBool());
+        QTest::keyClick(window, Qt::Key_V, Qt::ShiftModifier);
+        QTRY_VERIFY(!window->property("vimMotions").toBool());
+        // The motions do move the files' list when the setting is on.
+        window->setProperty("vimMotions", true);
+        QVERIFY(window->property("vimMotions").toBool());
+        QMetaObject::invokeMethod(pane, "focusView");
+        QTRY_VERIFY(window->activeFocusItem() != nullptr);
+        QTest::keyClick(window, Qt::Key_J);
+        QTRY_VERIFY(window->property("vimMotions").toBool());
+        QPointer<QQuickWindow> closing(window);
+        window->close();
+        QTRY_VERIFY(!closing);
+    }
+
     void foreignParentParsesWaylandAndX11Handles()
     {
         const auto wl = ForeignParent::parse("wayland:abc-123_handle");

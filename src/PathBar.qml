@@ -16,6 +16,10 @@ Rectangle {
     // Hide back/forward when a narrow pane at large text scale needs the room
     // for the path and close button; Alt+← / Alt+→ still work.
     readonly property bool showNav: width >= Math.round((closable ? 180 : 120) * theme.textScale)
+    // Vim's first key of a chord (d, y, g), and whether a visual selection
+    // is under way, shown beside the path.
+    property string pendingKey: ""
+    property bool visualMode: false
     signal closeRequested()
     signal editDone()
 
@@ -324,6 +328,41 @@ Rectangle {
             }
         }
 
+        Rectangle {
+            visible: bar.visualMode
+            implicitWidth: visualLabel.implicitWidth + 10
+            implicitHeight: Math.round(18 * theme.textScale)
+            radius: Math.min(3, theme.radius)
+            color: Qt.alpha(theme.accent, 0.16)
+            border.width: 1
+            border.color: Qt.alpha(theme.accent, 0.45)
+            FolioText {
+                id: visualLabel
+                anchors.centerIn: parent
+                text: "VISUAL"
+                color: theme.accent
+                size: 10
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.6
+            }
+        }
+        Rectangle {
+            visible: bar.pendingKey.length > 0
+            implicitWidth: Math.max(Math.round(20 * theme.textScale), chordLabel.implicitWidth + 8)
+            implicitHeight: Math.round(18 * theme.textScale)
+            radius: Math.min(3, theme.radius)
+            color: Qt.alpha(theme.foreground, 0.08)
+            border.width: 1
+            border.color: Qt.alpha(theme.foreground, 0.22)
+            FolioText {
+                id: chordLabel
+                anchors.centerIn: parent
+                text: bar.pendingKey
+                color: theme.accent
+                size: 11
+                font.weight: Font.DemiBold
+            }
+        }
         Item {
             visible: bar.showNav
             implicitWidth: 6
