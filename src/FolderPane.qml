@@ -356,11 +356,11 @@ FocusScope {
             return
         // The Vim motions speak for their own keys: h, j, k and l among
         // them, and g for the chords. While they are the keyboard's language,
-        // whether the motions are on or the built-in keys simply have no
-        // motion of that name, a bare one is a motion rather than the first
-        // letter of a filter, so the view's handling gets it.
-        if (event.key === Qt.Key_H || event.key === Qt.Key_J || event.key === Qt.Key_K
-                || event.key === Qt.Key_L || event.key === Qt.Key_G) {
+        // a bare one is a motion rather than the first letter of a filter, so
+        // the view's handling gets it; with the motions off, the built-in
+        // typing gets the letters as the first of a filter instead.
+        if (pane.vimMotions && (event.key === Qt.Key_H || event.key === Qt.Key_J
+                || event.key === Qt.Key_K || event.key === Qt.Key_L || event.key === Qt.Key_G)) {
             event.accepted = true
             return
         }

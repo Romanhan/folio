@@ -1372,10 +1372,13 @@ private slots:
         const auto cursor = [&]() { return pane->property("current").toMap().value("path").toString(); };
         QTRY_COMPARE(cursor(), dir.filePath("a.txt"));
 
-        // The built-in keys stand in while the motions are off: j moves
-        // nothing, and no file key answers.
+        // The built-in keys stand in while the motions are off: j is a
+        // filter letter there, not a motion, and no file key answers.
         QTest::keyClick(window, Qt::Key_J);
         QCoreApplication::processEvents();
+        QTRY_COMPARE(f.backend->folder()->narrow(), QStringLiteral("j"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(f.backend->folder()->narrow(), QStringLiteral());
         QTRY_COMPARE(cursor(), dir.filePath("a.txt"));
 
         // Shift+V turns the motions on, and Shift+J / v keep the selection
