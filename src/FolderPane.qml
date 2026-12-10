@@ -419,7 +419,7 @@ FocusScope {
         sequence: "M"
         enabled: pane.keys && pane.vimMotions
         onActivated: {
-            pane.clearChord()
+            pane.finishFileAction()
             pane.showKeyFileMenu(false)
         }
     }

@@ -1449,6 +1449,14 @@ private slots:
         QTest::keyClick(window, Qt::Key_G);
         QTest::keyClick(window, Qt::Key_G);
         QTRY_COMPARE(pane->property("current").toMap().value("path").toString(), dir.filePath("a.txt"));
+
+        // m opens the file menu and ends visual mode, so the next motion
+        // starts a new selection instead of extending the old one.
+        QTest::keyClick(window, Qt::Key_V);
+        QTRY_VERIFY(pane->property("visualMode").toBool());
+        QTest::keyClick(window, Qt::Key_M);
+        QTRY_VERIFY(!pane->property("visualMode").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
     }
 
     void vimBuiltInFileKeysEndAChord()
